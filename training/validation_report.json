@@ -1,0 +1,176 @@
+{
+  "model": "CourtQuant Player Props Ridge",
+  "database": {
+    "tables": [
+      "fact_game",
+      "fact_player_game",
+      "interaction_player_matchup"
+    ],
+    "seasons": "2022-23 through 2026-27 partial"
+  },
+  "training": {
+    "seasons": "2022-23 through 2024-25",
+    "rows": 76860,
+    "targets": [
+      "points",
+      "rebounds",
+      "assists",
+      "minutes"
+    ],
+    "features": [
+      "points_l5",
+      "points_l10",
+      "rebounds_l5",
+      "rebounds_l10",
+      "assists_l5",
+      "assists_l10",
+      "minutes_l5",
+      "minutes_l10",
+      "fg3m_l5",
+      "turnovers_l5",
+      "steals_l5",
+      "blocks_l5",
+      "starter_l5",
+      "points_season_prior",
+      "rebounds_season_prior",
+      "assists_season_prior",
+      "minutes_season_prior",
+      "opp_prior_def_rating",
+      "opp_prior_pace48",
+      "opp_prior_pts_allowed_to_position_pg",
+      "opp_prior_reb_allowed_to_position_pg",
+      "opp_prior_ast_allowed_to_position_pg",
+      "is_home",
+      "player_rest_days"
+    ],
+    "method": "median imputation + standard scaling + Ridge regression (alpha=20)"
+  },
+  "validation": {
+    "season": "2025-26",
+    "rows": 26357,
+    "metrics": {
+      "points": {
+        "n": 26357,
+        "mae": 4.636,
+        "rmse": 6.03,
+        "bias": 0.184,
+        "residual_std": 6.028
+      },
+      "rebounds": {
+        "n": 26357,
+        "mae": 1.904,
+        "rmse": 2.496,
+        "bias": 0.031,
+        "residual_std": 2.496
+      },
+      "assists": {
+        "n": 26357,
+        "mae": 1.359,
+        "rmse": 1.831,
+        "bias": 0.056,
+        "residual_std": 1.83
+      },
+      "minutes": {
+        "n": 26357,
+        "mae": 4.988,
+        "rmse": 6.499,
+        "bias": 0.131,
+        "residual_std": 6.498
+      }
+    },
+    "by_position": {
+      "G": {
+        "points": {
+          "n": 12854,
+          "mae": 4.827,
+          "bias": 0.265,
+          "80pct_interval_coverage": 0.826
+        },
+        "rebounds": {
+          "n": 12854,
+          "mae": 1.61,
+          "bias": 0.037,
+          "80pct_interval_coverage": 0.832
+        },
+        "assists": {
+          "n": 12854,
+          "mae": 1.546,
+          "bias": 0.092,
+          "80pct_interval_coverage": 0.839
+        },
+        "minutes": {
+          "n": 12854,
+          "mae": 5.068,
+          "bias": 0.206,
+          "80pct_interval_coverage": 0.819
+        }
+      },
+      "F": {
+        "points": {
+          "n": 9664,
+          "mae": 4.505,
+          "bias": 0.135,
+          "80pct_interval_coverage": 0.828
+        },
+        "rebounds": {
+          "n": 9664,
+          "mae": 2.025,
+          "bias": 0.078,
+          "80pct_interval_coverage": 0.824
+        },
+        "assists": {
+          "n": 9664,
+          "mae": 1.201,
+          "bias": 0.022,
+          "80pct_interval_coverage": 0.842
+        },
+        "minutes": {
+          "n": 9664,
+          "mae": 4.986,
+          "bias": 0.121,
+          "80pct_interval_coverage": 0.824
+        }
+      },
+      "C": {
+        "points": {
+          "n": 3839,
+          "mae": 4.326,
+          "bias": 0.034,
+          "80pct_interval_coverage": 0.83
+        },
+        "rebounds": {
+          "n": 3839,
+          "mae": 2.583,
+          "bias": -0.106,
+          "80pct_interval_coverage": 0.818
+        },
+        "assists": {
+          "n": 3839,
+          "mae": 1.132,
+          "bias": 0.017,
+          "80pct_interval_coverage": 0.855
+        },
+        "minutes": {
+          "n": 3839,
+          "mae": 4.726,
+          "bias": -0.096,
+          "80pct_interval_coverage": 0.824
+        }
+      }
+    }
+  },
+  "limitations": [
+    "No historical betting lines; no market edge or ROI claim.",
+    "The probabilities are normal-residual approximations, not market-calibrated probabilities.",
+    "Player injury snapshots are current snapshots only; historical injury reports before games are unavailable.",
+    "Rosters and player IDs are fetched from ESPN at runtime; players without a recent matching database record are omitted.",
+    "Position defense groups G/F/C are coarse, not individual defender matchups.",
+    "The season 2026-27 data are used only as current player form, not for the 2025-26 holdout."
+  ],
+  "baseline_l5_mae": {
+    "points": 4.849,
+    "rebounds": 2.016,
+    "assists": 1.415,
+    "minutes": 5.095
+  }
+}

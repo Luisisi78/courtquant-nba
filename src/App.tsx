@@ -1,29 +1,39 @@
 import { useEffect, useState } from 'react';
-import { fetchInjuries, fetchScoreboard, fetchSummary, fetchTeamStats } from './services/espnService';
+import { fetchInjuries, fetchScoreboard, fetchSummary, fetchTeamStats, fetchRoster } from './services/espnService';
 import { fetchAllHistory } from './services/historyService';
 import { predict } from './engine/predictionEngine';
-import { AVAILABILITY } from './engine/injuries';
-import type { HistGame, LeaderLine, MarketLine, MatchInfo, PlayerInjury, Prediction, TeamSeasonStats } from './types';
+import { projectRoster, PLAYER_MODEL_VALIDATION } from './engine/playerProps';
+import type { HistGame, MarketLine, MatchInfo, PlayerInjury, Prediction, TeamSeasonStats } from './types';
 
 const fmt = (n: number, d = 1) => n.toFixed(d);
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 function MatchCard({ m, onClick }: { m: MatchInfo; onClick: () => void }) {
+  const kickoff = new Date(m.date);
   return (
-    <button onClick={onClick} className="card w-full text-left hover:bg-bg-hover transition-colors">
-      <div className="flex justify-between items-center">
-        <div>
-          <div className="font-semibold">{m.away.name} @ {m.home.name}</div>
-          <div className="text-sm text-slate-400">
-            {new Date(m.date).toLocaleString('es-MX', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}
-            {m.venue ? ` · ${m.venue}` : ''}{m.neutralSite ? ' · sede neutral' : ''}
-          </div>
+    <button onClick={onClick} className="match-card w-full text-left transition-all">
+      <div className="match-card-top">
+        <span>{kickoff.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+        <span className={m.completed ? 'match-status completed' : 'match-status'}>
+          {m.completed ? 'FINAL' : (m.status || kickoff.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }))}
+        </span>
+      </div>
+      <div className="match-teams">
+        <div className="match-team">
+          {m.away.logo && <img src={m.away.logo} alt="" loading="lazy" />}
+          <div><b>{m.away.abbr}</b><small>{m.away.name}</small></div>
+          {m.completed && <strong className="match-score">{m.awayScore}</strong>}
         </div>
-        <div className="text-right">
-          {m.completed
-            ? <div className="font-mono">{m.awayScore} - {m.homeScore}</div>
-            : <div className="text-accent text-sm">{m.status}</div>}
+        <div className="match-divider"><span>@</span></div>
+        <div className="match-team">
+          {m.home.logo && <img src={m.home.logo} alt="" loading="lazy" />}
+          <div><b>{m.home.abbr}</b><small>{m.home.name}</small></div>
+          {m.completed && <strong className="match-score">{m.homeScore}</strong>}
         </div>
+      </div>
+      <div className="match-card-bottom">
+        <span>{m.venue || 'NBA · Temporada regular'}</span>
+        <span>{m.neutralSite ? 'SEDE NEUTRAL' : 'ANÁLISIS DISPONIBLE'} →</span>
       </div>
     </button>
   );
@@ -32,34 +42,39 @@ function MatchCard({ m, onClick }: { m: MatchInfo; onClick: () => void }) {
 function Analysis({ m, history, injuries, injuriesOk, onBack }: {
   m: MatchInfo; history: HistGame[]; injuries: PlayerInjury[]; injuriesOk: boolean; onBack: () => void;
 }) {
-  const [leaders, setLeaders] = useState<LeaderLine[]>([]);
   const [market, setMarket] = useState<MarketLine | null>(null);
   const [statsH, setStatsH] = useState<TeamSeasonStats | null>(null);
   const [statsA, setStatsA] = useState<TeamSeasonStats | null>(null);
   const [pred, setPred] = useState<Prediction | null>(null);
+  const [playerProps, setPlayerProps] = useState<ReturnType<typeof projectRoster>>([]);
+  const [playersLoading, setPlayersLoading] = useState(true);
 
   useEffect(() => {
     let alive = true;
+    setPlayersLoading(true);
     (async () => {
-      const [summary, sh, sa] = await Promise.all([
+      const [summary, sh, sa, rosterH, rosterA] = await Promise.all([
         fetchSummary(m.id).catch(() => ({ leaders: [], market: null })),
         fetchTeamStats(m.home.id).catch(() => null),
         fetchTeamStats(m.away.id).catch(() => null),
+        fetchRoster(m.home.id).catch(() => []),
+        fetchRoster(m.away.id).catch(() => []),
       ]);
       if (!alive) return;
-      setLeaders(summary.leaders); setMarket(summary.market);
+      setMarket(summary.market);
       setStatsH(sh); setStatsA(sa);
       setPred(predict(m, history, injuries, summary.leaders, injuriesOk));
+      const asOf = m.date.slice(0, 10);
+      const homeProps = projectRoster(rosterH, m.home.abbr, m.away.abbr, !m.neutralSite, injuries, asOf);
+      const awayProps = projectRoster(rosterA, m.away.abbr, m.home.abbr, false, injuries, asOf);
+      setPlayerProps([...awayProps, ...homeProps].sort((a,b) => b.points - a.points));
+      setPlayersLoading(false);
     })();
     return () => { alive = false; };
   }, [m, history, injuries, injuriesOk]);
 
   const teamInjuries = (abbr: string) => injuries.filter(i => i.teamAbbr === abbr && i.status !== 'ACTIVE');
-  const proj = (l: LeaderLine) => {
-    const inj = injuries.find(i => i.athleteId === l.athleteId);
-    const avail = inj ? AVAILABILITY[inj.status] : 1;
-    return { avail, inj, pts: l.pointsPerGame !== undefined ? l.pointsPerGame * avail : undefined };
-  };
+
 
   return (
     <div className="space-y-4">
@@ -128,26 +143,50 @@ function Analysis({ m, history, injuries, injuriesOk, onBack }: {
             ))}
           </div>
 
-          {leaders.length > 0 && (
-            <div className="card">
-              <h3 className="font-semibold mb-2">Líderes y proyección básica</h3>
-              <table className="w-full text-sm">
-                <thead><tr className="text-slate-400"><th className="text-left">Jugador</th><th>Equipo</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Proy. pts</th></tr></thead>
-                <tbody>
-                  {leaders.map(l => { const p = proj(l); return (
-                    <tr key={l.athleteId} className="text-center">
-                      <td className="text-left">{l.name}{p.inj && p.avail < 1 ? ` (${p.inj.rawStatus})` : ''}</td>
-                      <td>{l.teamAbbr}</td>
-                      <td>{l.pointsPerGame !== undefined ? fmt(l.pointsPerGame) : '—'}</td>
-                      <td>{l.reboundsPerGame !== undefined ? fmt(l.reboundsPerGame) : '—'}</td>
-                      <td>{l.assistsPerGame !== undefined ? fmt(l.assistsPerGame) : '—'}</td>
-                      <td>{p.pts !== undefined ? fmt(p.pts) : '—'}</td>
-                    </tr>); })}
-                </tbody>
-              </table>
-              <p className="text-xs text-slate-500 mt-2">Promedios de temporada de los líderes según ESPN, ponderados por disponibilidad (OUT 0%, Doubtful 25%, Questionable 75%). No es una proyección por matchup.</p>
+          <section className="card player-props-card">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">PLAYER PROJECTIONS</p>
+                <h3 className="text-lg font-bold">Estadísticas individuales</h3>
+              </div>
+              <span className="model-chip">Modelo propio · NBA</span>
             </div>
-          )}
+            <div className="grid grid-cols-3 gap-2 my-3">
+              <div className="stat-tile"><strong>PTS</strong><span>puntos</span></div>
+              <div className="stat-tile"><strong>REB</strong><span>rebotes</span></div>
+              <div className="stat-tile"><strong>AST</strong><span>asistencias</span></div>
+            </div>
+            {playersLoading ? <p className="text-sm text-slate-400">Cargando rosters y modelo de jugadores…</p> :
+              playerProps.length === 0 ? <p className="text-sm text-slate-400">No hay suficientes datos históricos recientes para los jugadores disponibles en este partido.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm props-table">
+                  <thead><tr><th className="text-left">Jugador</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>15+ PTS</th><th>5+ REB</th><th>5+ AST</th></tr></thead>
+                  <tbody>{playerProps.map(p => (
+                    <tr key={p.id}>
+                      <td className="text-left"><span className="font-semibold">{p.name}</span><small>{p.team} · {p.position} · {p.sample} juegos previos</small>
+                        {p.status !== 'Sin reporte' && <small className="text-warn">{p.status}</small>}</td>
+                      <td>{fmt(p.minutes)}</td><td className="projection-value">{fmt(p.points)}</td><td>{fmt(p.rebounds)}</td><td>{fmt(p.assists)}</td>
+                      <td>{pct(p.p15Points)}</td><td>{pct(p.p5Rebounds)}</td><td>{pct(p.p5Assists)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+            <p className="disclaimer">Las probabilidades son estimaciones derivadas del error histórico del modelo. No están calibradas contra cuotas ni líneas de apuestas. Jugadores sin historial reciente suficiente se excluyen. Lesiones se aplican como ajuste de disponibilidad.</p>
+            <div className="validation-panel">
+              <p className="eyebrow">HOLDOUT · TEMPORADA 2025-26</p>
+              <h4>Precisión histórica por posición (MAE)</h4>
+              <div className="validation-grid">
+                {(['G','F','C'] as const).map(pos => <div key={pos}>
+                  <b>{pos}</b>
+                  <span>PTS {PLAYER_MODEL_VALIDATION[pos].points.mae.toFixed(2)}</span>
+                  <span>REB {PLAYER_MODEL_VALIDATION[pos].rebounds.mae.toFixed(2)}</span>
+                  <span>AST {PLAYER_MODEL_VALIDATION[pos].assists.mae.toFixed(2)}</span>
+                </div>)}
+              </div>
+              <p className="disclaimer">MAE = error absoluto medio, menor es mejor. Prueba temporal de 26,357 actuaciones con minutos jugados; no es una validación de rentabilidad.</p>
+            </div>
+          </section>
 
           {pred.notes.length > 0 && (
             <div className="card">
@@ -190,10 +229,11 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-full max-w-2xl mx-auto p-4">
-      <header className="mb-4">
-        <h1 className="text-2xl font-bold">🏀 CourtQuant NBA</h1>
-        <p className="text-sm text-slate-400">Elo tipo 538 + ridge ataque/defensa + lesiones con peso. Backtest 2023-24..2025-26: MAE margen 11.15, total 15.04, acierto 66.7%. Sin promesa de ventaja contra el mercado.</p>
+    <div className="min-h-full max-w-4xl mx-auto p-4">
+      <header className="app-header">
+        <div className="brand-lockup"><div className="brand-icon">CQ</div><div><p className="eyebrow">BASKETBALL ANALYTICS</p><h1>CourtQuant <span>NBA</span></h1></div></div>
+        <div className="header-status"><span className="live-dot"></span> DATA ENGINE ONLINE</div>
+        <p className="header-copy">Modelos de equipo y jugador · Elo + Ridge + Player Props</p>
       </header>
       {loading && <div className="card">Cargando partidos e histórico…</div>}
       {error && <div className="card text-bad">⚠ {error}</div>}

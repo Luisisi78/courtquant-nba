@@ -1,55 +1,67 @@
-# CourtQuant NBA
+# CourtQuant NBA — modelo integrado
 
-App de predicción NBA (Capacitor + Vite + React + TypeScript), hermana de
-GridironQuant NFL: reutiliza su estructura, caché, HTTP nativo, estilo y el
-patrón Elo + ridge + lesiones con peso. Sin ONNX (no hay modelo entrenado
-que lo justifique), sin clima/estadios (indoor), sin APIs de pago ni claves.
+Aplicación React + TypeScript + Vite + Capacitor. Usa el proyecto original como base y añade un modelo de estadísticas individuales entrenado con `courtquant.db`.
 
-## Fuentes (verificadas en vivo 2026-12-16)
+## Componentes
+- **Equipo:** Elo NBA para margen/ganador y Ridge ataque-defensa para puntos/ritmo (modelo existente).
+- **Jugador:** Ridge multi-target separado para puntos, rebotes, asistencias y minutos.
+- **Contexto matchup:** defensa rival previa por posición G/F/C, ritmo permitido, localía y descanso.
+- **Lesiones:** ajuste de disponibilidad con snapshot ESPN; se marca como limitación porque no hay historial de reportes prepartido.
+- **UI:** dashboard oscuro renovado, tarjetas de partido, panel de props y precisión histórica por posición.
 
-- **ESPN site.api NBA** (`site.api.espn.com/apis/site/v2/sports/basketball/nba`):
-  `scoreboard`, `summary?event=` (líderes pts/reb/ast, pickcenter con
-  spread/total, lesiones), `teams/{id}/statistics` (promedios de temporada;
-  **sin** split de oponente ni posesiones: ritmo y OffRtg se derivan de
-  FGA + 0.44·FTA − ORB + TOV), `teams/{id}/roster`, `teams/{id}/schedule`,
-  `injuries` (el id del jugador va en `links`, no en `athlete.id`).
-- **Histórico gratuito sin clave**: CSV público
-  `https://bcdanl.github.io/data/nba_games.csv` (2022-23..2025-26,
-  4,910 partidos, fila equipo-partido con box score; **sin líneas de
-  mercado**). La temporada en curso se completa con los schedules de ESPN.
+## Datos y entrenamiento
+La base original está en `training/data/courtquant.db` (SQLite). Tablas usadas:
+- `fact_game`
+- `fact_player_game`
+- `interaction_player_matchup`
 
-## Modelo
+Features por jugador: promedios L5/L10 previos, promedios de temporada previos, minutos, titularidad, producción auxiliar, descanso y defensa rival por posición. Las variables de rolling se desplazan un partido, por lo que el objetivo del mismo partido no se utiliza para construir sus features.
 
-- **Elo NBA tipo FiveThirtyEight**: K=20, localía +100, multiplicador de
-  margen en forma potencia, regresión 25% a 1505 entre temporadas.
-  Conversión a margen calibrada en 2022-23.
-- **Ridge ataque/defensa** (vida media 180 días, λ=10) para total, puntos
-  por equipo y ritmo. Su margen no le ganó al Elo: no manda en el margen.
-- **Lesiones con peso**: OUT/Doubtful/Questionable ponderados por
-  disponibilidad (0/25/75%); estrella fuera cuesta ~18% de sus ppg reales
-  (líderes de ESPN), tope −6; baja sin ppg −0.7. Supuesto declarado, no
-  calibrado (el histórico no trae lesiones). Si lesiones no carga, se
-  avisa y no se asume plantel completo.
-- Descanso/back-to-back como covariables del ridge y nota visible.
+- Entrenamiento: temporadas 2022-23 a 2024-25.
+- Holdout temporal: temporada 2025-26.
+- Snapshot de jugadores para la app: última forma disponible en la base, hasta 2026-12-16.
+- Modelos: mediana para imputación, StandardScaler y Ridge (alpha=20).
+- Bundle en `src/data/player_model.json` (incluye parámetros y snapshots compactos de jugadores).
 
-## Backtest (walk-forward, sin fuga)
+## Métricas holdout 2025-26
+n=26,357 actuaciones de jugadores con minutos > 0 y al menos 2 partidos previos.
 
-Calibración 2022-23; evaluación 2023-24..2025-26, n=3,690 partidos:
+| Target | MAE | RMSE | Sesgo pred.-real |
+|---|---:|---:|---:|
+| Puntos | 4.636 | 6.03 | 0.184 |
+| Rebotes | 1.904 | 2.496 | 0.031 |
+| Asistencias | 1.359 | 1.831 | 0.056 |
+| Minutos | 4.988 | 6.499 | 0.131 |
 
-| Modelo | MAE margen | Acierto | Brier | MAE total |
-|---|---:|---:|---:|---:|
-| Elo 538 NBA | 11.15 | 66.7% | 0.215 | — |
-| Ridge ataque/defensa | 11.30 | 65.9% | — | 15.04 |
-| Ingenuo (media de liga) | — | — | — | 15.88 |
+### MAE por posición
+| Posición | Puntos | Rebotes | Asistencias |
+|---|---:|---:|---:|
+| G | 4.827 | 1.61 | 1.546 |
+| F | 4.505 | 2.025 | 1.201 |
+| C | 4.326 | 2.583 | 1.132 |
 
-Sin líneas históricas en la fuente: **no hay comparación contra mercado ni
-promesa de ventaja**. Investigación y script en `research/backtest.py`.
+Baseline simple L5 (MAE): PTS 4.849, REB 2.016, AST 1.415, MIN 5.095. El Ridge mejora modestamente al baseline L5 en los cuatro objetivos. MAE es el error absoluto medio en unidades de cada estadística; menor es mejor. Holdout temporal, no validación de rentabilidad.
 
-## Desarrollo
+## Limitaciones importantes
+- La DB no contiene líneas/cuotas históricas. No se puede calcular ROI, CLV ni afirmar ventaja frente al mercado.
+- Las probabilidades de 15+ puntos, 5+ rebotes y 5+ asistencias se aproximan con una distribución normal basada en el error residual del holdout. **No son probabilidades calibradas contra mercados**.
+- No hay reportes históricos de lesiones con timestamp prepartido; el snapshot ESPN actual solo ajusta disponibilidad en vivo.
+- Las defensas se agrupan por G/F/C, no hay matchup individual de defensor.
+- Jugadores sin ID ESPN coincidente, sin al menos 3 partidos previos o con datos de más de 240 días se excluyen.
+- Los datos de la temporada 2026-27 se usan como snapshot reciente de forma, no como evaluación del holdout.
 
+## Compilar
+Requiere Node.js 20+:
 ```bash
-npm install
+npm ci
 npm test
 npm run build
-npx cap add android && npx cap sync android
 ```
+Para Android:
+```bash
+npx cap sync android
+npx cap open android
+```
+
+## Seguridad
+El ZIP contiene código fuente y una base SQLite; no incluye ejecutables nativos ni APK. Inspecciona scripts/dependencias antes de ejecutar `npm ci`. No se ejecutó código contenido en el ZIP de entrada como parte del análisis de datos: la DB se leyó con SQLite.
