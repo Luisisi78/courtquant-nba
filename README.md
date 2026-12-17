@@ -50,6 +50,9 @@ Baseline simple L5 (MAE): PTS 4.849, REB 2.016, AST 1.415, MIN 5.095. El Ridge m
 - Jugadores sin ID ESPN coincidente, sin al menos 3 partidos previos o con datos de más de 240 días se excluyen.
 - Los datos de la temporada 2026-27 se usan como snapshot reciente de forma, no como evaluación del holdout.
 
+## Reporte IA (.txt ultracompacto)
+Botón **⬇ Reporte IA** por partido y **⬇ Reporte IA de todos los partidos** en la lista. Genera un `.txt` denso pensado para pegar/subir a una IA consumiendo mínimos tokens (un partido completo ≈1.6 KB, ~400 tokens): cabecera de 3 líneas que declara cómo leerse, una línea por partido (predicción, probabilidad, margen, total, spread/total justo, mercado, Elo, ritmo, descanso, ajuste por bajas), bajas con código O/D/Q y una línea `P` por jugador (min/pts/reb/ast y probabilidades 15+/5+/5+). En Android se escribe con `@capacitor/filesystem` y se abre la hoja de compartir con `@capacitor/share` (el WebView no soporta descargas Blob); en web es descarga Blob y, si falla, portapapeles.
+
 ## Compilar
 Requiere Node.js 20+:
 ```bash

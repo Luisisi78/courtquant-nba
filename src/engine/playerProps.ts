@@ -8,7 +8,7 @@ type PlayerSnapshot = {
   season: number; priorGames: number; features: Record<string, number | null>;
   last5: { points: number | null; rebounds: number | null; assists: number | null; minutes: number | null };
 };
-type Projection = {
+export type PlayerProjection = {
   id: string; name: string; position: string; team: string; lastGame: string;
   points: number; rebounds: number; assists: number; minutes: number;
   p15Points: number; p5Rebounds: number; p5Assists: number;
@@ -46,7 +46,7 @@ function positionGroup(position: string): string {
 export function projectRoster(
   roster: { id: string; name: string; position: string }[],
   team: string, opponent: string, isHome: boolean, injuries: PlayerInjury[], asOf: string,
-): Projection[] {
+): PlayerProjection[] {
   const defense = bundle.opponentDefense['2027'] ?? bundle.opponentDefense['2026'] ?? {};
   return roster.flatMap(player => {
     const snap = bundle.players[String(player.id)] as PlayerSnapshot | undefined;

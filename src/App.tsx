@@ -3,7 +3,22 @@ import { fetchInjuries, fetchScoreboard, fetchSummary, fetchTeamStats, fetchRost
 import { fetchAllHistory } from './services/historyService';
 import { predict } from './engine/predictionEngine';
 import { projectRoster, PLAYER_MODEL_VALIDATION } from './engine/playerProps';
+import { buildReport, deliverReport, reportFilename, type GameReport } from './services/reportExport';
 import type { HistGame, MarketLine, MatchInfo, PlayerInjury, Prediction, TeamSeasonStats } from './types';
+
+async function gatherReport(m: MatchInfo, history: HistGame[], injuries: PlayerInjury[], injuriesOk: boolean): Promise<GameReport> {
+  const [summary, rosterH, rosterA] = await Promise.all([
+    fetchSummary(m.id).catch(() => ({ leaders: [], market: null })),
+    fetchRoster(m.home.id).catch(() => []),
+    fetchRoster(m.away.id).catch(() => []),
+  ]);
+  const asOf = m.date.slice(0, 10);
+  const props = [
+    ...projectRoster(rosterA, m.away.abbr, m.home.abbr, false, injuries, asOf),
+    ...projectRoster(rosterH, m.home.abbr, m.away.abbr, !m.neutralSite, injuries, asOf),
+  ].sort((a, b) => b.points - a.points);
+  return { match: m, pred: predict(m, history, injuries, summary.leaders, injuriesOk), market: summary.market, injuries, injuriesOk, props };
+}
 
 const fmt = (n: number, d = 1) => n.toFixed(d);
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
@@ -48,6 +63,16 @@ function Analysis({ m, history, injuries, injuriesOk, onBack }: {
   const [pred, setPred] = useState<Prediction | null>(null);
   const [playerProps, setPlayerProps] = useState<ReturnType<typeof projectRoster>>([]);
   const [playersLoading, setPlayersLoading] = useState(true);
+  const [reportMsg, setReportMsg] = useState<string | null>(null);
+
+  const downloadGameReport = async () => {
+    if (!pred) return;
+    try {
+      const text = buildReport([{ match: m, pred, market, injuries, injuriesOk, props: playerProps }]);
+      const how = await deliverReport(reportFilename(`${m.away.abbr}-${m.home.abbr}`), text);
+      setReportMsg(how === 'clipboard' ? 'Reporte copiado al portapapeles.' : 'Reporte listo (.txt, ~1.5 KB).');
+    } catch { setReportMsg('No se pudo generar el reporte.'); }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -78,7 +103,13 @@ function Analysis({ m, history, injuries, injuriesOk, onBack }: {
 
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="btn-ghost">← Partidos</button>
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={onBack} className="btn-ghost">← Partidos</button>
+        <button onClick={downloadGameReport} disabled={!pred || playersLoading} className="btn-primary disabled:opacity-50">
+          ⬇ Reporte IA (.txt)
+        </button>
+      </div>
+      {reportMsg && <p className="text-sm text-slate-400">{reportMsg}</p>}
       <h2 className="text-xl font-bold">{m.away.name} @ {m.home.name}</h2>
       {!pred && <div className="card">Calculando predicción…</div>}
       {pred && (
@@ -208,6 +239,18 @@ export default function App() {
   const [selected, setSelected] = useState<MatchInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [reportMsg, setReportMsg] = useState<string | null>(null);
+
+  const downloadDayReport = async () => {
+    setExporting(true); setReportMsg(null);
+    try {
+      const games = await Promise.all(matches.map(m => gatherReport(m, history, injuries, injuriesOk)));
+      const how = await deliverReport(reportFilename('dia'), buildReport(games));
+      setReportMsg(how === 'clipboard' ? 'Reporte del día copiado al portapapeles.' : `Reporte de ${games.length} partidos listo (.txt).`);
+    } catch { setReportMsg('No se pudo generar el reporte del día.'); }
+    finally { setExporting(false); }
+  };
 
   useEffect(() => {
     (async () => {
@@ -239,6 +282,12 @@ export default function App() {
       {error && <div className="card text-bad">⚠ {error}</div>}
       {!loading && !selected && (
         <div className="space-y-3">
+          {matches.length > 0 && (
+            <button onClick={downloadDayReport} disabled={exporting} className="btn-primary w-full disabled:opacity-50">
+              {exporting ? 'Generando reporte…' : '⬇ Reporte IA de todos los partidos (.txt)'}
+            </button>
+          )}
+          {reportMsg && <p className="text-sm text-slate-400">{reportMsg}</p>}
           {matches.length === 0 && <div className="card">Sin partidos hoy/mañana según ESPN.</div>}
           {matches.map(m => <MatchCard key={m.id} m={m} onClick={() => setSelected(m)} />)}
         </div>
