@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d16" />
+  <title>CourtQuant NBA | Master Quantitative Analytics</title>
+  <meta name="description" content="Plataforma cuantitativa NBA: ensamble calibrado Elo + Ridge, proyecciones jerárquicas de jugadores, Monte Carlo correlacionado y auditoría walk-forward sin fuga de datos." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <a href="#main-workspace" class="skip-link">Saltar al contenido principal</a>
+
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">CQ</div>
+        <div class="brand-titles">
+          <div class="brand-kicker">COURTQUANT MASTER ENGINE · v2.1</div>
+          <h1 class="brand-title">CourtQuant <span>NBA</span></h1>
+        </div>
+      </div>
+
+      <nav class="primary-nav" aria-label="Vistas principales">
+        <button type="button" class="nav-tab is-active" data-view="slate" id="tab-slate">
+          <span>Cartelera &amp; Matchups</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="lab" id="tab-lab">
+          <span>Monte Carlo &amp; Props</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="audit" id="tab-audit">
+          <span>Auditoría Walk-Forward</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="engine-pill" id="data-status-pill" role="status" aria-live="polite">
+          <span class="pulse-dot" id="status-dot"></span>
+          <span id="status-label">SINCRONIZANDO</span>
+        </div>
+        <button type="button" class="btn-action btn-export-all" id="btn-export-slate" title="Exportar reporte ultracompacto de toda la cartelera para IA">
+          <span class="btn-line" aria-hidden="true"></span>
+          <span>Reporte IA Jornada (.txt)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-workspace" class="workspace" role="main">
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+
+    <!-- VIEW 1: SLATE & MATCHUP ANALYSIS -->
+    <section id="view-slate" class="view-section is-active" aria-labelledby="tab-slate">
+      <div class="slate-toolbar">
+        <div class="slate-meta">
+          <h2 class="section-title" id="slate-heading">Cartelera y precios justos del modelo</h2>
+          <p class="section-sub" id="slate-subtitle">Ensamble Elo MOV + Ridge temporal, con priors de equipo actualizados desde SQLite y ajuste de disponibilidad.</p>
+        </div>
+        <div class="slate-controls">
+          <div class="segmented" role="group" aria-label="Filtro de fecha">
+            <button type="button" class="seg-btn is-active" data-filter="all">Todos</button>
+            <button type="button" class="seg-btn" data-filter="live">Hoy / En juego</button>
+            <button type="button" class="seg-btn" data-filter="edges">Mayor divergencia</button>
+          </div>
+          <button type="button" class="btn-ghost" id="btn-refresh-data" title="Recargar datos y limpiar caché temporal">
+            Actualizar feed
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI STRIP -->
+      <div class="kpi-strip" id="kpi-strip">
+        <div class="kpi-cell">
+          <span class="kpi-label">Partidos activos</span>
+          <strong class="kpi-val" id="kpi-games">—</strong>
+          <span class="kpi-foot" id="kpi-games-sub">Cartelera cargada</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">Histórico pre-corte</span>
+          <strong class="kpi-val" id="kpi-hist">—</strong>
+          <span class="kpi-foot">Sin contaminación futura</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">Holdout Equipos (Brier)</span>
+          <strong class="kpi-val">0.2094</strong>
+          <span class="kpi-foot">Ensamble vs 0.2150 Elo puro</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">Holdout Props (n=26,357)</span>
+          <strong class="kpi-val">4.51 MAE</strong>
+          <span class="kpi-foot">PTS jerárquico vs 4.85 L5</span>
+        </div>
+      </div>
+
+      <!-- MASTER-DETAIL LAYOUT -->
+      <div class="master-detail-grid">
+        <div class="slate-list-col" aria-label="Lista de partidos">
+          <div id="games-list" class="games-list"></div>
+        </div>
+
+        <div class="detail-col" id="match-detail-panel" aria-live="polite">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: CORRELATED MONTE CARLO & PROPS LAB -->
+    <section id="view-lab" class="view-section" aria-labelledby="tab-lab" hidden>
+      <div class="slate-toolbar">
+        <div class="slate-meta">
+          <h2 class="section-title">Simulador Monte Carlo Correlacionado &amp; Calculadora O/U</h2>
+          <p class="section-sub">2,500 iteraciones conjuntas con descomposición de Cholesky sobre minutos, ritmo de equipo y tasas por minuto.</p>
+        </div>
+        <div class="slate-controls">
+          <label class="select-wrap">
+            <span class="sr-only">Seleccionar partido</span>
+            <select id="lab-match-select" class="cq-select"></select>
+          </label>
+          <button type="button" class="btn-action" id="btn-rerun-mc">
+            <span class="btn-line" aria-hidden="true"></span>
+            <span>Re-simular 2,500×</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="lab-grid">
+        <div class="panel lab-calculator-panel">
+          <div class="panel-head">
+            <div>
+              <span class="tag-chip tag-exp">PROYECCIÓN EXPERIMENTAL VS CUOTAS</span>
+              <h3 class="panel-title">Distribución predictiva e intervalos de jugador</h3>
+            </div>
+          </div>
+
+          <div class="calc-controls">
+            <label class="field-block">
+              <span>Jugador</span>
+              <select id="lab-player-select" class="cq-select"></select>
+            </label>
+            <label class="field-block">
+              <span>Mercado / Estadística</span>
+              <select id="lab-stat-select" class="cq-select">
+                <option value="points">Puntos (PTS)</option>
+                <option value="rebounds">Rebotes (REB)</option>
+                <option value="assists">Asistencias (AST)</option>
+                <option value="pra">Pts + Reb + Ast (PRA)</option>
+                <option value="pr">Puntos + Rebotes (PR)</option>
+                <option value="pa">Puntos + Asistencias (PA)</option>
+                <option value="ra">Rebotes + Asistencias (RA)</option>
+                <option value="fg3m">Triples anotados (3PM)</option>
+                <option value="steals">Robos (STL)</option>
+                <option value="blocks">Bloqueos (BLK)</option>
+                <option value="turnovers">Pérdidas (TOV)</option>
+                <option value="minutes">Minutos esperados (MIN)</option>
+              </select>
+            </label>
+            <label class="field-block">
+              <span>Línea objetivo (Over / Under)</span>
+              <div class="line-stepper">
+                <button type="button" class="step-btn" id="line-minus" aria-label="Bajar línea 0.5">−</button>
+                <input type="number" id="lab-line-input" step="0.5" min="0.5" max="99.5" value="20.5" class="cq-input-num" />
+                <button type="button" class="step-btn" id="line-plus" aria-label="Subir línea 0.5">+</button>
+              </div>
+            </label>
+          </div>
+
+          <div id="lab-distribution-output" class="dist-output"></div>
+        </div>
+
+        <div class="panel lab-corr-panel">
+          <div class="panel-head">
+            <div>
+              <span class="tag-chip">ESTRUCTURA DE COVARIANZA</span>
+              <h3 class="panel-title">Matriz de correlación empírica &amp; descomposición</h3>
+            </div>
+          </div>
+          <div id="lab-correlation-output"></div>
+        </div>
+      </div>
+
+      <div class="panel mt-block">
+        <div class="panel-head">
+          <div>
+            <span class="tag-chip">TABLA INTEGRAL DE JUGADORES</span>
+            <h3 class="panel-title">Proyección completa de rotación (9 categorías + combos)</h3>
+          </div>
+          <div class="segmented" id="lab-pos-filter" role="group" aria-label="Filtrar por posición">
+            <button type="button" class="seg-btn is-active" data-pos="ALL">Todos</button>
+            <button type="button" class="seg-btn" data-pos="G">Guards (G)</button>
+            <button type="button" class="seg-btn" data-pos="F">Forwards (F)</button>
+            <button type="button" class="seg-btn" data-pos="C">Centers (C)</button>
+          </div>
+        </div>
+        <div class="table-scroll" id="lab-full-props-table"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: WALK-FORWARD VALIDATION & ANTI-LEAKAGE AUDIT -->
+    <section id="view-audit" class="view-section" aria-labelledby="tab-audit" hidden>
+      <div class="slate-toolbar">
+        <div class="slate-meta">
+          <h2 class="section-title">Auditoría Walk-Forward, Calibración y Pruebas Anti-Leakage</h2>
+          <p class="section-sub">Evaluación temporal fuera de muestra del modelo de jugadores: entrenamiento 2022-23 a 2024-25 · holdout 2025-26 · 26,353 actuaciones. Los priors de equipo se actualizan con la temporada 2026-27.</p>
+        </div>
+        <div class="slate-controls">
+          <button type="button" class="btn-action" id="btn-run-tests">
+            <span class="btn-line" aria-hidden="true"></span>
+            <span>Re-ejecutar suite anti-leakage (9 tests)</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="audit-content" class="audit-layout"></div>
+    </section>
+  </main>
+
+  <footer class="app-footer" role="contentinfo">
+    <div class="footer-inner">
+      <div>
+        <strong>CourtQuant NBA · Master Quantitative Suite</strong> — Modelo de jugador Ridge entrenado con histórico SQLite 2022–2027; holdout temporal 2025–26. Sin promesas de ROI ni CLV: no hay cuotas históricas.
+      </div>
+      <div class="footer-meta">
+        <span>Fuentes: ESPN + SportsDataverse + bcdanl · perfiles entrenados al 16/12/2026</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/trained_profiles.js"></script>
+  <script src="js/trained_teams.js"></script>
+  <script src="js/trained_models.js"></script>
+  <script src="js/trained_validation.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/services.js"></script>
+  <script src="js/audit.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

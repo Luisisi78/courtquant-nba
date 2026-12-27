@@ -1,7 +1,6 @@
-node_modules/
-dist/
-android/
-research/nba_games.csv
-research/preds.csv
-research/__pycache__/
-*.log
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+*.apk

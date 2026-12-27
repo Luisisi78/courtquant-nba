@@ -1,0 +1,100 @@
+{
+  "train_seasons": [
+    2023,
+    2024,
+    2025
+  ],
+  "holdout_season": 2026,
+  "metrics": {
+    "points": {
+      "n": 26353,
+      "ridge_mae": 4.6182,
+      "ridge_rmse": 6.01,
+      "bias": 0.1882
+    },
+    "rebounds": {
+      "n": 26353,
+      "ridge_mae": 1.9,
+      "ridge_rmse": 2.4892,
+      "bias": 0.0461
+    },
+    "assists": {
+      "n": 26353,
+      "ridge_mae": 1.3546,
+      "ridge_rmse": 1.8267,
+      "bias": 0.0422
+    },
+    "minutes": {
+      "n": 26353,
+      "ridge_mae": 4.9637,
+      "ridge_rmse": 6.4557,
+      "bias": 0.0852
+    },
+    "fg3m": {
+      "n": 26353,
+      "ridge_mae": 0.9064,
+      "ridge_rmse": 1.2421,
+      "bias": 0.014
+    },
+    "steals": {
+      "n": 26353,
+      "ridge_mae": 0.726,
+      "ridge_rmse": 0.9382,
+      "bias": -0.0065
+    },
+    "blocks": {
+      "n": 26353,
+      "ridge_mae": 0.5198,
+      "ridge_rmse": 0.7274,
+      "bias": 0.0059
+    },
+    "turnovers": {
+      "n": 26353,
+      "ridge_mae": 0.8901,
+      "ridge_rmse": 1.167,
+      "bias": -0.0113
+    }
+  },
+  "baselines": {
+    "points": {
+      "l5": 4.8182,
+      "l10": 4.6914,
+      "season": 4.7333
+    },
+    "rebounds": {
+      "l5": 1.9944,
+      "l10": 1.9416,
+      "season": 1.9308
+    },
+    "assists": {
+      "l5": 1.4056,
+      "l10": 1.3758,
+      "season": 1.3725
+    },
+    "minutes": {
+      "l5": 5.0966,
+      "l10": 5.1765,
+      "season": 5.3723
+    },
+    "fg3m": {
+      "l5": 0.9316,
+      "l10": 0.9052,
+      "season": 0.8995
+    },
+    "steals": {
+      "l5": 0.7557,
+      "l10": 0.7394,
+      "season": 0.7296
+    },
+    "blocks": {
+      "l5": 0.5181,
+      "l10": 0.5101,
+      "season": 0.5041
+    },
+    "turnovers": {
+      "l5": 0.9418,
+      "l10": 0.9178,
+      "season": 0.912
+    }
+  }
+}

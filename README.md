@@ -1,70 +1,89 @@
-# CourtQuant NBA — modelo integrado
+# CourtQuant NBA 2.2
 
-Aplicación React + TypeScript + Vite + Capacitor. Usa el proyecto original como base y añade un modelo de estadísticas individuales entrenado con `courtquant.db`.
+Aplicación Android nativa ligera con interfaz WebView, motor cuantitativo en JavaScript y modelos de jugador entrenados en Python a partir de la base SQLite incluida.
 
-## Componentes
-- **Equipo:** Elo NBA para margen/ganador y Ridge ataque-defensa para puntos/ritmo (modelo existente).
-- **Jugador:** Ridge multi-target separado para puntos, rebotes, asistencias y minutos.
-- **Contexto matchup:** defensa rival previa por posición G/F/C, ritmo permitido, localía y descanso.
-- **Lesiones:** ajuste de disponibilidad con snapshot ESPN; se marca como limitación porque no hay historial de reportes prepartido.
-- **UI:** dashboard oscuro renovado, tarjetas de partido, panel de props y precisión histórica por posición.
+## Fuentes de datos
 
-## Datos y entrenamiento
-La base original está en `training/data/courtquant.db` (SQLite). Tablas usadas:
-- `fact_game`
-- `fact_player_game`
-- `interaction_player_matchup`
+- ESPN NBA Site API (sin clave): scoreboard, summary, rosters, team statistics, schedules e injuries.
+- SportsDataverse: box scores de jugadores/equipos y calendarios.
+- bcdanl: histórico complementario de partidos, jugadores y equipos.
+- `training/data/courtquant.db`: exportación SQLite reconstruida a partir de la exportación completa entregada. Incluye 14 tablas base y 11 vistas documentadas.
 
-Features por jugador: promedios L5/L10 previos, promedios de temporada previos, minutos, titularidad, producción auxiliar, descanso y defensa rival por posición. Las variables de rolling se desplazan un partido, por lo que el objetivo del mismo partido no se utiliza para construir sus features.
+Los priors de pace, rating ofensivo y rating defensivo de los 30 equipos se actualizan con la media ponderada de temporada y últimos 10 partidos completados de 2026-27. El marcador, los rosters y las lesiones se consultan en ESPN. No se muestran partidos de muestra inventados cuando la API no responde o no hay partidos programados.
 
-- Entrenamiento: temporadas 2022-23 a 2024-25.
-- Holdout temporal: temporada 2025-26.
-- Snapshot de jugadores para la app: última forma disponible en la base, hasta 2026-12-16.
-- Modelos: mediana para imputación, StandardScaler y Ridge (alpha=20).
-- Bundle en `src/data/player_model.json` (incluye parámetros y snapshots compactos de jugadores).
+## Modelo de jugador
 
-## Métricas holdout 2025-26
-n=26,357 actuaciones de jugadores con minutos > 0 y al menos 2 partidos previos.
+`training/train_player_model.py`:
+- Excluye DNP y apariciones con cero minutos ANTES de construir rollings.
+- Calcula L3/L5/L10 y promedios de temporada previos.
+- Añade uso aproximado, descanso/contexto defensivo previo y posición.
+- Entrena Ridge por estadística con `alpha=20`, imputación por mediana y StandardScaler.
+- Holdout temporal: 2025-26; entrenamiento inicial: 2022-23 a 2024-25.
+- Ajuste final: todos los datos disponibles, incluida la temporada 2026-27 hasta el 16/12/2026.
+- Exporta `trained_profiles.js` y `trained_models.js`, consumidos directamente por la app.
 
-| Target | MAE | RMSE | Sesgo pred.-real |
-|---|---:|---:|---:|
-| Puntos | 4.636 | 6.03 | 0.184 |
-| Rebotes | 1.904 | 2.496 | 0.031 |
-| Asistencias | 1.359 | 1.831 | 0.056 |
-| Minutos | 4.988 | 6.499 | 0.131 |
+### Validación temporal obtenida
 
-### MAE por posición
-| Posición | Puntos | Rebotes | Asistencias |
-|---|---:|---:|---:|
-| G | 4.827 | 1.61 | 1.546 |
-| F | 4.505 | 2.025 | 1.201 |
-| C | 4.326 | 2.583 | 1.132 |
+Muestra de holdout: 26,353 actuaciones con al menos dos apariciones previas.
 
-Baseline simple L5 (MAE): PTS 4.849, REB 2.016, AST 1.415, MIN 5.095. El Ridge mejora modestamente al baseline L5 en los cuatro objetivos. MAE es el error absoluto medio en unidades de cada estadística; menor es mejor. Holdout temporal, no validación de rentabilidad.
+| Estadística | Ridge MAE | Baseline L5 MAE |
+|---|---:|---:|
+| Puntos | 4.6182 | 4.8182 |
+| Rebotes | 1.9000 | 1.9944 |
+| Asistencias | 1.3546 | 1.4056 |
+| Minutos | 4.9637 | 5.0966 |
+| Triples | 0.9064 | 0.9316 |
+| Robos | 0.7260 | 0.7557 |
+| Bloqueos | 0.5198 | 0.5181 |
+| Pérdidas | 0.8901 | 0.9418 |
 
-## Limitaciones importantes
-- La DB no contiene líneas/cuotas históricas. No se puede calcular ROI, CLV ni afirmar ventaja frente al mercado.
-- Las probabilidades de 15+ puntos, 5+ rebotes y 5+ asistencias se aproximan con una distribución normal basada en el error residual del holdout. **No son probabilidades calibradas contra mercados**.
-- No hay reportes históricos de lesiones con timestamp prepartido; el snapshot ESPN actual solo ajusta disponibilidad en vivo.
-- Las defensas se agrupan por G/F/C, no hay matchup individual de defensor.
-- Jugadores sin ID ESPN coincidente, sin al menos 3 partidos previos o con datos de más de 240 días se excluyen.
-- Los datos de la temporada 2026-27 se usan como snapshot reciente de forma, no como evaluación del holdout.
+Ridge se integra como componente de PTS/REB/AST/MIN. Para BLK, STL, TOV y 3PM se mantiene el estimador de perfil, porque Ridge no superó de forma consistente el mejor baseline disponible en todos esos targets. Métricas de error no equivalen a rentabilidad de apuestas.
 
-## Reporte IA (.txt ultracompacto)
-Botón **⬇ Reporte IA** por partido y **⬇ Reporte IA de todos los partidos** en la lista. Genera un `.txt` denso pensado para pegar/subir a una IA consumiendo mínimos tokens (un partido completo ≈1.6 KB, ~400 tokens): cabecera de 3 líneas que declara cómo leerse, una línea por partido (predicción, probabilidad, margen, total, spread/total justo, mercado, Elo, ritmo, descanso, ajuste por bajas), bajas con código O/D/Q y una línea `P` por jugador (min/pts/reb/ast y probabilidades 15+/5+/5+). En Android se escribe con `@capacitor/filesystem` y se abre la hoja de compartir con `@capacitor/share` (el WebView no soporta descargas Blob); en web es descarga Blob y, si falla, portapapeles.
+No hay cuotas históricas ni reportes prepartido históricos completos; por tanto no se afirma ROI, CLV ni ventaja de mercado.
 
-## Compilar
-Requiere Node.js 20+:
+## Reentrenar
+
+Requiere Python 3.10+:
+
 ```bash
-npm ci
-npm test
-npm run build
-```
-Para Android:
-```bash
-npx cap sync android
-npx cap open android
+python -m pip install -r training/requirements.txt
+python training/train_player_model.py
 ```
 
-## Seguridad
-El ZIP contiene código fuente y una base SQLite; no incluye ejecutables nativos ni APK. Inspecciona scripts/dependencias antes de ejecutar `npm ci`. No se ejecutó código contenido en el ZIP de entrada como parte del análisis de datos: la DB se leyó con SQLite.
+Los archivos JS generados se escriben directamente en `app/src/main/assets/www/js/`.
+
+## Pruebas JavaScript
+
+```bash
+find app/src/main/assets/www/js -name '*.js' -print0 | xargs -0 -n1 node --check
+node scripts/test-engine.cjs
+```
+
+La suite actual valida diez invariantes del motor: anti-leakage temporal, corte estricto por fecha, simetría de localía, lesiones, redistribución, Cholesky, Monte Carlo, parser ESPN y reporte IA.
+
+## Compilar Android
+
+Requisitos:
+- JDK 17.
+- Android SDK Platform 35 y Build Tools 35.0.0.
+- Gradle 8.9.
+
+Desde la raíz:
+
+```bash
+gradle --no-daemon clean assembleDebug
+```
+
+APK generado en:
+
+`app/build/outputs/apk/debug/app-debug.apk`
+
+GitHub Actions ejecuta pruebas, compila el APK y publica el artefacto en cada push/PR y mediante ejecución manual.
+
+## Limitaciones conocidas
+
+- ESPN es una API pública no oficial; puede cambiar o limitar respuestas.
+- El pickcenter solo está disponible para ciertos eventos y proveedores.
+- El snapshot de lesiones es actual, no un historial prepartido.
+- No existen cuotas históricas completas para medir ROI/CLV.
+- El modelo Ridge de jugador usa features prepartido históricos; en inferencia, los cinco campos específicos del rival se imputan con medianas de entrenamiento y el ajuste de matchup adicional proviene del motor jerárquico actual.
